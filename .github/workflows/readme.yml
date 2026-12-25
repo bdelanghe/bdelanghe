@@ -24,12 +24,12 @@ jobs:
       # now only injects the grouped project list into README.md.
       - uses: bdelanghe/synoptic-github@v2
         env:
-          FEATURED: ssh-doctor,first-pass,git-tidy,synoptic-github
+          FEATURED: ssh-doctor,first-pass,synoptic-github
         with:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           inject-into: README.md
           group-by: topic
           orgs: bounded-systems
-          featured: ssh-doctor,first-pass,git-tidy,synoptic-github
+          featured: ssh-doctor,first-pass,synoptic-github
           # Optional: curate which repos appear by topic, e.g.
           # filter: capability-security,agent-infra,developer-tools,ai,cli
