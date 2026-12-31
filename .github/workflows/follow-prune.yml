@@ -1,15 +1,54 @@
 name: follow-prune
 
+# The weekly run only lists: it scores the follows and keeps the list as an artifact.
+# Unfollowing is by hand, and only from a list that was read:
+#   1. Read the kept list. "drop" can also mean that a fetch failed (often zero repos and
+#      zero followers), so change a wrong "drop" to "keep".
+#   2. Commit it to main as follows.jsonl.
+#   3. Run this workflow with the output of `shasum -a 256 follows.jsonl`.
+# A run by hand without a checksum only lists.
 on:
   schedule:
     - cron: '23 9 * * 1'   # weekly Monday 09:23 UTC
   workflow_dispatch:
+    inputs:
+      reviewed_sha256:
+        description: 'SHA-256 of the follows.jsonl you read. Unfollows up to 50 of its drops. Empty: only list.'
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
+  list:
+    if: github.event_name == 'schedule' || inputs.reviewed_sha256 == ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: bdelanghe/synoptic-github
+          ref: fa7758b664c6b97a9572644b7ef1d004f1c6d141 # main, 2026-12-25
+          path: synoptic-github
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: List follows (changes nothing)
+        env:
+          GH_TOKEN: ${{ secrets.PERSONAL_GH_TOKEN }}
+          GH_USER: bdelanghe
+          ORGS: bounded-systems
+        run: bun synoptic-github/follows.mjs --export follows.jsonl
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: follows
+          path: follows.jsonl
+          if-no-files-found: error
+          retention-days: 90
+
   prune:
+    if: github.event_name == 'workflow_dispatch' && inputs.reviewed_sha256 != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -22,11 +61,13 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
 
-      - name: Export + prune off-thesis follows
+      - name: Check that this is the list that was read
+        env:
+          REVIEWED_SHA256: ${{ inputs.reviewed_sha256 }}
+        run: echo "$REVIEWED_SHA256  follows.jsonl" | sha256sum --check --strict
+
+      - name: Unfollow the drops in the reviewed list
         env:
           GH_TOKEN: ${{ secrets.PERSONAL_GH_TOKEN }}
           GH_USER: bdelanghe
-          ORGS: bounded-systems
-        run: |
-          bun synoptic-github/follows.mjs --export /tmp/follows-fresh.jsonl
-          bun synoptic-github/follows.mjs --prune /tmp/follows-fresh.jsonl --apply --yes --limit 50
+        run: bun synoptic-github/follows.mjs --prune follows.jsonl --apply --yes --limit 50
