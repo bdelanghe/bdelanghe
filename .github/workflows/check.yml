@@ -1,0 +1,27 @@
+# Shows whether main is healthy. The daily run follows the 12:00 readme run,
+# whose commit does not start a push run of its own.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: [.github/workflows/check.yml]
+  schedule:
+    - cron: "30 13 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint the action's script
+        run: shellcheck -S warning action/entrypoint.sh
+      - name: Parse the data files
+        run: jq -e . _tokens.json follows.jsonl stars.jsonl > /dev/null
+      - name: Run the unit tests
+        run: node --test handoff/github-private-690-part3/commit-verification.test.mjs
